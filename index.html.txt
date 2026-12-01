@@ -1,0 +1,257 @@
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>COLLECTION DHABA</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #fff8ed;
+      margin: 0;
+      padding: 20px;
+      color: #333;
+    }
+
+    .container {
+      max-width: 600px;
+      margin: auto;
+    }
+
+    h1 {
+      text-align: center;
+      color: #a33b12;
+    }
+
+    .item {
+      background: white;
+      padding: 14px;
+      margin: 12px 0;
+      border-radius: 10px;
+      box-shadow: 0 2px 7px #ddd;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .item button {
+      padding: 7px 12px;
+      background: #a33b12;
+      color: white;
+      border: 0;
+      border-radius: 6px;
+    }
+
+    input[type="number"] {
+      width: 45px;
+      padding: 6px;
+    }
+
+    .order-box {
+      background: white;
+      padding: 15px;
+      border-radius: 10px;
+      margin-top: 20px;
+    }
+
+    .whatsapp {
+      width: 100%;
+      padding: 14px;
+      background: #168b45;
+      color: white;
+      border: 0;
+      border-radius: 8px;
+      font-size: 17px;
+      margin-top: 15px;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>🍽️ COLLECTION DHABA</h1>
+    <h3>Our Food Menu</h3>
+
+    <p id="tableInfo"></p>
+    <div id="menu">मेन्यू लोड हो रहा है...</div>
+
+    <div class="order-box">
+      <h3>आपका ऑर्डर</h3>
+
+      <label>
+        <input type="radio" name="orderType" value="dinein" checked>
+        Dine In
+      </label>
+
+      <label>
+        <input type="radio" name="orderType" value="parcel">
+        Parcel
+      </label>
+
+      <div id="cart">अभी कोई आइटम नहीं चुना गया।</div>
+
+      <h3 id="total">Total: ₹0</h3>
+
+      <button class="whatsapp" onclick="sendOrder()">
+        WhatsApp पर ऑर्डर करें
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // ये दोनों जानकारी बाद में Supabase से भरनी है
+    const SUPABASE_URL = "YOUR_SUPABASE_PROJECT_URL";
+    const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+
+    const supabaseClient = supabase.createClient(
+      SUPABASE_URL,
+      SUPABASE_ANON_KEY
+    );
+
+    const WHATSAPP_NUMBER = "6367582926";
+
+    const params = new URLSearchParams(window.location.search);
+    const tableNumber = params.get("table");
+
+    document.getElementById("tableInfo").textContent =
+      tableNumber ? "Table Number: " + tableNumber : "Welcome!";
+
+    let cart = {};
+    let menuItems = [];
+
+    async function loadMenu() {
+      const { data, error } = await supabaseClient
+        .from("menu_items")
+        .select("id, name, price, description")
+        .eq("is_available", true)
+        .order("id");
+
+      if (error) {
+        document.getElementById("menu").textContent =
+          "मेन्यू लोड नहीं हुआ। Supabase की सेटिंग जाँचें।";
+        return;
+      }
+
+      menuItems = data || [];
+      showMenu();
+    }
+
+    function showMenu() {
+      const menu = document.getElementById("menu");
+      menu.innerHTML = "";
+
+      menuItems.forEach(item => {
+        const row = document.createElement("div");
+        row.className = "item";
+
+        const details = document.createElement("div");
+        const name = document.createElement("strong");
+        name.textContent = item.name;
+
+        const description = document.createElement("p");
+        description.textContent = item.description || "";
+
+        const price = document.createElement("b");
+        price.textContent = "₹" + item.price;
+
+        details.append(name, description, price);
+
+        const quantity = document.createElement("input");
+        quantity.type = "number";
+        quantity.min = "0";
+        quantity.value = cart[item.id]?.quantity || 0;
+
+        quantity.addEventListener("change", () => {
+          const qty = Math.max(0, Number(quantity.value) || 0);
+
+          if (qty === 0) {
+            delete cart[item.id];
+          } else {
+            cart[item.id] = { item, quantity: qty };
+          }
+
+          updateCart();
+        });
+
+        row.append(details, quantity);
+        menu.appendChild(row);
+      });
+    }
+
+    function updateCart() {
+      const cartBox = document.getElementById("cart");
+      cartBox.innerHTML = "";
+
+      let total = 0;
+      let count = 0;
+
+      Object.values(cart).forEach(entry => {
+        const amount = Number(entry.item.price) * entry.quantity;
+        total += amount;
+        count++;
+
+        const line = document.createElement("p");
+        line.textContent =
+          entry.item.name + " × " + entry.quantity + " = ₹" + amount;
+
+        cartBox.appendChild(line);
+      });
+
+      if (count === 0) {
+        cartBox.textContent = "अभी कोई आइटम नहीं चुना गया।";
+      }
+
+      document.getElementById("total").textContent =
+        "Total: ₹" + total;
+    }
+
+    function sendOrder() {
+      const entries = Object.values(cart);
+
+      if (entries.length === 0) {
+        alert("कृपया पहले खाना चुनें।");
+        return;
+      }
+
+      const orderType =
+        document.querySelector('input[name="orderType"]:checked').value;
+
+      if (orderType === "dinein" && !tableNumber) {
+        alert("टेबल QR कोड से मेन्यू खोलें।");
+        return;
+      }
+
+      let total = 0;
+      let message = "🍽️ COLLECTION DHABA ORDER%0A";
+
+      message += orderType === "parcel"
+        ? "Order Type: Parcel%0A"
+        : "Table Number: " + tableNumber + "%0A";
+
+      entries.forEach(entry => {
+        const amount = Number(entry.item.price) * entry.quantity;
+        total += amount;
+
+        message +=
+          encodeURIComponent(entry.item.name) +
+          " x " + entry.quantity +
+          " = ₹" + amount + "%0A";
+      });
+
+      message += "%0ATotal: ₹" + total;
+
+      const url =
+        "https://wa.me/" + WHATSAPP_NUMBER + "?text=" + message;
+
+      window.open(url, "_blank");
+    }
+
+    loadMenu();
+  </script>
+</body>
+</html>
